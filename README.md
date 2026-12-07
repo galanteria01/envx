@@ -1,223 +1,211 @@
 # envx
 
-A safe environment variable manager that prevents secret leaks by storing environment variables outside your repository.
+Safe environment variable manager that prevents secret leaks by storing secrets outside your repository.
 
-📦 **npm**: [https://www.npmjs.com/package/@galanteria01/envx](https://www.npmjs.com/package/@galanteria01/envx)
+📦 **npm**: https://www.npmjs.com/package/@galanteria01/envx
 
 ## Features
 
-- 🔒 **Secure**: Secrets are stored in `~/.envx/` outside your repository
-- 🛡️ **Git-safe**: Automatically prevents tracking `.env` files in git
-- 🚀 **Simple**: Easy to use CLI for managing environment variables
-- 🔄 **Multi-environment**: Support for different environments (development, staging, production, etc.)
+- 🔒 **Secure** — secrets live in `~/.envx/` with `0600` perms, never in your repo
+- 🛡️ **Git-safe** — blocks tracked `.env` files and patches `.gitignore`
+- 🚀 **Zero-friction shell integration** — auto-load on `cd` (direnv-like walk-up) or `eval "$(envx export)"`
+- 🔄 **Multi-environment** — `development`, `staging`, `production` each with its own file
+- 🩺 **Diagnostics** — `envx doctor` checks perms, tracked files, and hook setup
 
 ## Installation
 
-Install envx globally:
-
 ```bash
 npm install -g @galanteria01/envx
-```
-
-Or use it locally in your project:
-
-```bash
+# or locally
 npm install @galanteria01/envx
-```
-
-Or use it directly with npx:
-
-```bash
+# or one-off
 npx @galanteria01/envx init
-npx @galanteria01/envx run npm start
 ```
 
-📦 **Package**: [https://www.npmjs.com/package/@galanteria01/envx](https://www.npmjs.com/package/@galanteria01/envx)
+Requires **Node.js** `>=18.0.0`. Works with Bun as well (`bunx @galanteria01/envx`).
 
 ## Quick Start
 
-### 1. Initialize envx in your project
-
 ```bash
 envx init
+# add secrets
+envx set API_KEY hello123
+envx set DATABASE_URL postgres://localhost:5432/mydb
+
+# verify
+envx keys
+envx get API_KEY
+envx doctor
 ```
 
-This command will:
-- Create a `.env.ref` file that references your project and environment
-- Update or create `.gitignore` to exclude `.env` files
-- Create the secrets directory structure at `~/.envx/{project-name}/`
-- Create an initial `development.env` file for you to add your secrets
+`.env.ref` is intentionally **committed** to git (like `direnv`'s `.envrc`) — it only holds `{project, env}` pointer, not secrets. `envx init` patches `.gitignore` to ignore real secret files while keeping `.env.ref` and `.env.example` tracked.
 
-### 2. Add your environment variables
+## Shell Setup (recommended)
 
-Edit the secrets file created at `~/.envx/{project-name}/development.env`:
+Secrets auto-load when you `cd` into (or anywhere under) an envx project and unload when you leave — no `envx run` prefix needed.
+
+Add the hook once per shell:
+
+```bash
+# zsh
+echo 'eval "$(envx hook)"' >> ~/.zshrc
+# bash
+echo 'eval "$(envx hook)"' >> ~/.bashrc
+# fish
+echo 'envx hook --shell fish | source' >> ~/.config/fish/config.fish
+```
+
+Then:
+
+```bash
+cd my-project            # secrets loaded
+npm run dev              # just works
+cd ..                    # secrets unloaded
+```
+
+Manual alternatives:
+
+| Workflow | Command |
+|---|---|
+| One-shot | `eval "$(envx export)" && npm run dev` |
+| Explicit wrapper | `envx run npm run dev` |
+| Subshell | `envx shell` then `exit` |
+| Names only | `envx export --names` |
+
+The hook walks up the directory tree to find `.env.ref` (like `direnv`) and tracks loaded keys in `_ENVX_LOADED` / `_ENVX_REF` to unload cleanly.
+
+## Command Reference
+
+### Project setup
+
+```bash
+envx init                 # create .env.ref, .gitignore, ~/.envx/<project>/development.env (0600)
+```
+
+`.env.ref` should be committed — teammates get the env pointer on `git pull`.
+
+### Key management
+
+```bash
+envx set <KEY> <value>    # set a key (also: envx set KEY=VALUE)
+envx get <KEY>            # print value (exit 1 if missing)
+envx unset <KEY>          # remove a key (file-level)
+envx keys                 # list key names (sorted)
+envx import [file]        # merge from a .env file (default: .env)
+
+# per-env overrides
+envx set FOO bar --env staging
+envx get FOO --env staging
+```
+
+### Running commands
+
+```bash
+envx run <cmd...> [--env <env>] [--dry-run]
+envx run npm start
+envx run "npm test && npm run build"
+```
+
+### Export / shell
+
+```bash
+envx export                          # shell export lines (POSIX-quoted)
+envx export --names                  # key names only
+envx export --unset                  # unset lines (use with eval)
+envx export --shell fish             # fish syntax
+envx shell [--env <env>]             # subshell with secrets
+envx hook [--shell bash|zsh|fish]    # print auto-load snippet
+```
+
+### Environments
+
+```bash
+envx env list
+envx env current
+envx env set <env>                   # switch active env in .env.ref
+envx env create <name> [--from <env>] [--force]
+```
+
+### Diagnostics
+
+```bash
+envx doctor               # .env.ref, secrets file, perms 0600, tracked .env, hook
+envx edit                 # open secrets in $EDITOR (default vi)
+```
+
+## Environments
+
+Active env lives in `.env.ref`:
+
+```json
+{ "project": "my-project", "env": "production" }
+```
+
+Each env is a file `~/.envx/my-project/<env>.env`:
 
 ```bash
 # ~/.envx/my-project/development.env
-API_KEY=your-api-key-here
-DATABASE_URL=postgresql://localhost:5432/mydb
-SECRET_TOKEN=your-secret-token
+API_KEY=...
+DATABASE_URL=...
 ```
 
-### 3. Run commands with injected environment variables
+Create and switch:
 
 ```bash
-envx run npm start
-envx run node server.js
-envx run python app.py
-envx run "npm test && npm build"
+envx env create production --from development
+envx env set production
 ```
 
 ## How It Works
 
-### Project Structure
+1. `envx init` creates `.env.ref` (`{project, env}`), patches `.gitignore`, and creates `~/.envx/<project>/development.env` with `0600`.
+2. `envx set/get/keys` mutate that file atomically (write temp + rename, preserve comments, dedupe).
+3. `envx run` loads via `dotenv`, checks `git ls-files` for tracked `.env`, then `execa` with merged env.
+4. `envx hook` prints a shell function that walks up from `$PWD` to `/` for `.env.ref`; on change it unloads old keys and `eval`s `envx export`.
 
-When you run `envx init`, it creates:
+## Security Model
 
-1. **`.env.ref`** (in your project root) - Contains project name and current environment:
-   ```json
-   {
-     "project": "my-project",
-     "env": "development"
-   }
-   ```
+| Property | Value |
+|---|---|
+| At rest | Plaintext `.env` in `~/.envx` with `0600` (read/write owner only). No encryption; relies on OS file perms and disk encryption. Override home via `ENVX_HOME` env var (advanced). |
+| Git guard | `assertNoTrackedEnv` runs before `run`/`shell`; `envx doctor` warns if `.env` is tracked. |
+| Hook leak | Hook unloads keys on `cd` out of an envx project via `_ENVX_LOADED`. Secrets do **not** auto-expire when you close the shell; they remain as env vars until unset or new shell. Treat as live shell state (same as `direnv`). |
+| Threat model | Protects against accidental commit of `.env`. Does **not** protect against a compromised user account, memory dump, or `ps` of child processes; use OS keychain/Vault for those needs. |
 
-2. **`~/.envx/{project-name}/{env}.env`** - Your actual secrets file (outside the repo)
-
-### Security Features
-
-- **Git Protection**: envx checks if any `.env` files are tracked by git and will error if found
-- **No Secrets in Repo**: All secrets are stored in `~/.envx/` which is never committed
-- **Environment Isolation**: Each environment (dev, staging, prod) has its own secrets file
-
-## Usage
-
-### Initialize a project
+Lock down perms if flagged:
 
 ```bash
-envx init
-```
-
-### Run a command with environment variables
-
-```bash
-envx run <command>
-```
-
-The command can be any shell command or script. Examples:
-
-```bash
-# Run a Node.js app
-envx run node app.js
-
-# Run npm scripts
-envx run npm start
-envx run npm test
-
-# Run with multiple commands
-envx run "npm install && npm start"
-
-# Run Python scripts
-envx run python manage.py runserver
-
-# Run shell commands
-envx run "export UPLOAD=true && ./upload.sh"
-```
-
-### Multiple Environments
-
-To use different environments, edit the `.env.ref` file:
-
-```json
-{
-  "project": "my-project",
-  "env": "production"
-}
-```
-
-Then create the corresponding secrets file at `~/.envx/my-project/production.env`.
-
-## File Locations
-
-- **Config**: `.env.ref` (in your project root)
-- **Secrets**: `~/.envx/{project-name}/{env}.env`
-- **Home Directory**: `~/.envx/` (created automatically)
-
-## Examples
-
-### Example 1: Node.js Application
-
-```bash
-# Initialize
-envx init
-
-# Add secrets to ~/.envx/my-app/development.env
-# DATABASE_URL=postgres://...
-# API_KEY=abc123
-
-# Run your app
-envx run npm start
-```
-
-### Example 2: Python Application
-
-```bash
-# Initialize
-envx init
-
-# Add secrets to ~/.envx/my-python-app/development.env
-# SECRET_KEY=your-secret-key
-# DEBUG=True
-
-# Run your app
-envx run python manage.py runserver
-```
-
-### Example 3: Multiple Commands
-
-```bash
-envx run "npm install && npm test && npm build"
-```
-
-## Safety Checks
-
-envx automatically checks for tracked `.env` files in git. If it finds any, it will error:
-
-```
-❌ A .env file is tracked by git. Remove it immediately.
-```
-
-To fix this, remove the `.env` file from git:
-
-```bash
-git rm --cached .env
-# Add .env to .gitignore (envx does this automatically)
-git commit -m "Remove .env from tracking"
+chmod 600 ~/.envx/**/*.env
+envx doctor   # re-check
 ```
 
 ## Troubleshooting
 
-### "❌ .env.ref not found"
+| Message | Fix |
+|---|---|
+| `❌ .env.ref not found` | `envx init` in repo root |
+| `❌ Secrets not found at ~/.envx/...` | `envx init` or create file; check `envx doctor` |
+| `❌ A .env file is tracked by git` | `git rm --cached .env && git commit -m "Remove .env"` |
+| `❌ Invalid key name` | Keys must match `/^[A-Za-z_][A-Za-z0-9_]*$/` |
+| Secrets not loading after `cd` | Ensure `eval "$(envx hook)"` in rc file and restart shell; `envx doctor` checks for hook marker |
 
-Run `envx init` in your project directory first.
+## Development
 
-### "❌ Secrets not found at ~/.envx/..."
+```bash
+npm install
+npm test          # bun test
+npm run build     # copies src/ → dist/ (also runs on prepublishOnly)
+node dist/index.js --help
+```
 
-Create the secrets file at the specified path. You can find the path in the error message.
-
-### "❌ A .env file is tracked by git"
-
-Remove the `.env` file from git tracking (see Safety Checks above).
+Tests: `bun test` runs `tests/shell.test.js`, `config.test.js`, `secrets.test.js`, `crud.test.js`, `smoke.test.js`.
 
 ## Contributing
-
-We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) for details on how to submit pull requests, report bugs, or suggest features.
 
 - [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Contributing Guide](CONTRIBUTING.md)
 - [Security Policy](SECURITY.md)
-- [Changelog](CHANGELOG.md)
 
 ## License
 
-ISC License - see [LICENSE](LICENSE) file for details.
+ISC — see [LICENSE](LICENSE).
