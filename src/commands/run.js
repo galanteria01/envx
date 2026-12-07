@@ -2,33 +2,45 @@ import { execa } from "execa";
 import { loadEnvRef } from "../core/config.js";
 import { loadSecrets } from "../core/secrets.js";
 import { assertNoTrackedEnv } from "../core/git.js";
-import os from "os";
+import { getShell } from "../utils/shell.js";
 
 export async function runCommand(cmd, options = {}) {
   assertNoTrackedEnv();
 
   const { project, env } = loadEnvRef();
-  const resolvedEnv = options.env || env;
+  const resolvedEnv = (options && options.env) || env;
   const secrets = loadSecrets(project, resolvedEnv);
 
-  const command = cmd.join(" ");
-  const isWin = os.platform() === "win32";
-  const shell = process.env.SHELL || (isWin ? "cmd.exe" : "/bin/sh");
-  const shellFlag = isWin ? "/c" : "-c";
-
-  console.log(`🚀 Running with envx (${project}:${resolvedEnv})`);
+  console.error(`🚀 Running with envx (${project}:${resolvedEnv})`);
 
   if (options.dryRun) {
-    console.log("[Dry Run]");
-    console.log("SECRETS:", Object.keys(secrets).join(", "));
-    process.exit(0);
+    console.error("[Dry Run]");
+    console.log(Object.keys(secrets).join(", "));
+    return;
   }
 
-  await execa(shell, [shellFlag, command], {
-    stdio: "inherit",
-    env: {
-      ...process.env,
-      ...secrets
+  const mergedEnv = { ...process.env, ...secrets };
+
+  if (!Array.isArray(cmd) || cmd.length === 0) {
+    const err = new Error("❌ No command provided.");
+    err.exitCode = 1;
+    throw err;
+  }
+
+  try {
+    if (cmd.length === 1) {
+      const { shell, flag } = getShell();
+      await execa(shell, [flag, cmd[0]], { stdio: "inherit", env: mergedEnv });
+      return;
     }
-  });
+    await execa(cmd[0], cmd.slice(1), { stdio: "inherit", env: mergedEnv });
+  } catch (e) {
+    // Forward child exit code; execa sets exitCode.
+    if (e.exitCode !== undefined) {
+      const err = new Error(e.shortMessage || e.message);
+      err.exitCode = e.exitCode;
+      throw err;
+    }
+    throw e;
+  }
 }

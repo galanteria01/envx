@@ -10,8 +10,10 @@ export async function editCommand() {
   if (!fs.existsSync(secretsPath)) {
     fs.writeFileSync(
       secretsPath,
-      "# Add your environment variables here\n# Example:\n# API_KEY=your-api-key\n# DATABASE_URL=your-database-url\n"
+      "# Add your environment variables here\n# Example:\n# API_KEY=your-api-key\n# DATABASE_URL=your-database-url\n",
+      { mode: 0o600 }
     );
+    try { fs.chmodSync(secretsPath, 0o600); } catch (_) {}
     console.log(`✅ Created secrets file: ${secretsPath}`);
   }
 

@@ -22,7 +22,7 @@ echo "   2. Use access token: https://www.npmjs.com/settings/$USERNAME/tokens"
 echo ""
 echo "   See SETUP_2FA.md for detailed instructions."
 echo ""
-read -p "Press Enter to continue (or Ctrl+C to set up 2FA first)..."
+if [ -t 0 ]; then read -p "Press Enter to continue (or Ctrl+C to set up 2FA first)..."; fi
 echo ""
 
 echo "🔨 Building package..."

@@ -5,9 +5,10 @@
   "main": "dist/index.js",
   "type": "module",
   "scripts": {
-    "build": "bun scripts/build.js",
-    "dev": "bun src/index.js",
-    "prepublishOnly": "bun run build"
+    "build": "node scripts/build.js",
+    "dev": "node src/index.js",
+    "test": "bun test",
+    "prepublishOnly": "node scripts/build.js"
   },
   "bin": {
     "envx": "dist/index.js"
@@ -39,7 +40,7 @@
     "README.md"
   ],
   "engines": {
-    "bun": ">=1.0.0"
+    "node": ">=18.0.0"
   },
   "dependencies": {
     "commander": "^14.0.2",

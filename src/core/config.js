@@ -11,7 +11,14 @@ export function loadEnvRef(cwd = process.cwd()) {
   }
 
   const raw = fs.readFileSync(refPath, "utf-8");
-  const config = JSON.parse(raw);
+  let config;
+  try {
+    config = JSON.parse(raw);
+  } catch (e) {
+    throw new Error(
+      `❌ Invalid .env.ref JSON at ${refPath}: ${e.message}\nRun \`envx init\` to regenerate a valid .env.ref file.`
+    );
+  }
 
   if (!config.project || !config.env) {
     throw new Error(
