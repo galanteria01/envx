@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node scripts/build.js",
     "dev": "node src/index.js",
-    "test": "bun test",
+    "test": "node --test",
     "prepublishOnly": "node scripts/build.js"
   },
   "bin": {

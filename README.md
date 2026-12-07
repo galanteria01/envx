@@ -189,16 +189,30 @@ envx doctor   # re-check
 | `❌ Invalid key name` | Keys must match `/^[A-Za-z_][A-Za-z0-9_]*$/` |
 | Secrets not loading after `cd` | Ensure `eval "$(envx hook)"` in rc file and restart shell; `envx doctor` checks for hook marker |
 
+## Muse Skill
+
+This repo ships a bundled skill at `.agent/skills/envx/SKILL.md`. In Muse, run `/envx` to let the agent manage envx for you — onboarding (`init`, `doctor`), secrets CRUD, per-env work, and shell-hook setup — without ever writing secrets to the repo.
+
+```
+/envx set up envx for this project
+/envx rotate the API key for staging
+/envx migrate my .env into envx
+```
+
+You can also trigger the skill implicitly by saying things like "add this API key securely" or "wire up env vars for CI" — the skill's description covers those phrasings.
+
 ## Development
 
 ```bash
 npm install
-npm test          # bun test
-npm run build     # copies src/ → dist/ (also runs on prepublishOnly)
+npm test            # node --test (51 tests)
+npm run build       # copies src/ → dist/ (also runs on prepublishOnly)
 node dist/index.js --help
 ```
 
-Tests: `bun test` runs `tests/shell.test.js`, `config.test.js`, `secrets.test.js`, `crud.test.js`, `smoke.test.js`.
+Tests: `node --test` runs `tests/shell.test.js`, `config.test.js`, `secrets.test.js`, `crud.test.js`, `smoke.test.js` (see `tests/support.js`; uses `node` runner — no `bun` required in CI).
+
+CI: single job on `ubuntu-latest` / Node 22 — `npm ci`, `npm test`, `npm run build` (see `.github/workflows/ci.yml`).
 
 ## Contributing
 
